@@ -6,12 +6,17 @@
     "PORT": "8080",
     "COREPACK_ENABLE_DOWNLOAD_PROMPT": "0"
   },
-  "forwardPorts": [8080],
+  "forwardPorts": [8080, 8081],
   "portsAttributes": {
     "8080": {
       "label": "Biko",
       "onAutoForward": "silent"
+    },
+    "8081": {
+      "label": "Biko boot log",
+      "onAutoForward": "silent"
     }
   },
-  "postStartCommand": "bash .devcontainer/start.sh"
+  "postStartCommand": "bash .devcontainer/start.sh",
+  "postAttachCommand": "bash .devcontainer/start.sh"
 }

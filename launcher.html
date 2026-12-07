@@ -1382,6 +1382,7 @@
         stalled.hint = state.reused
           ? `${codespace.name} may have been created before .devcontainer existed: delete it at github.com/codespaces and boot again.`
           : "Open the workspace terminal and run pnpm i && pnpm start to see what the install or start step reported.";
+        stalled.hint += ` The boot log is at https://${codespace.name}-8081.app.github.dev once the workspace carries the current .devcontainer.`;
         throw stalled;
       }
 
