@@ -693,8 +693,12 @@
   "use strict";
 
   const API = "https://api.github.com";
-  // Shown in the footer so a page left open across an edit is recognisable.
-  const BUILD = "2026-12-07 17:40";
+  // The file's own mtime, shown in the footer so a page left open across an
+  // edit is recognisable as stale. A literal date here would only lie later.
+  const BUILD = (() => {
+    const when = Date.parse(document.lastModified || "");
+    return Number.isNaN(when) ? "unknown" : new Date(when).toLocaleString();
+  })();
   const DEFAULT_REPO = "calbikop/Interstellar";
   const PREFERRED_PORT = 8080;
   const TOKEN_KEY = "biko.token";
@@ -1221,9 +1225,14 @@
     const host = url.replace(/^https?:\/\//, "");
     let announced = false;
     let beat = 0;
+    // Whether the browser ever let us read a status back at all. Firefox reports
+    // a private port as a plain network error, so "nothing readable" is the
+    // only honest verdict there.
+    let readable = false;
     while (Date.now() < deadline) {
       try {
         const response = await fetch(`${url}/health`, { cache: "no-store", signal });
+        readable = true;
         if (response.ok) {
           const data = await response.json().catch(() => null);
           if (!data || data.app === "biko") return true;
@@ -1259,7 +1268,9 @@
       await sleep(2500, signal);
     }
     log(`no answer from ${host} after ${formatDuration(timeout / 1000)}`, "err");
-    return false;
+    // A readable 404 means the tunnel is up with nothing behind it; an
+    // unreadable answer is what a private port looks like outside Chromium.
+    return readable ? false : "unverified";
   }
 
   async function boot() {
@@ -1359,9 +1370,10 @@
       const url = portInfo.browse_url || port.browse_url || `https://${codespace.name}-${port.port}.app.github.dev`;
       state.url = url;
       log(`forwarded: ${url}`);
-      // Without the port list we cannot tell install has finished, so the
-      // health gate gets the full first-boot window instead of 90 seconds.
-      const answered = await waitForApp(url, signal, port.assumed ? 10 * 60 * 1000 : 90000, async () => {
+      // Only a public port can be health-checked. Otherwise the wait is a guess
+      // at how long the install needs, so keep it short and hand the tab over
+      // rather than sitting on it for minutes.
+      const answered = await waitForApp(url, signal, state.portPublic ? 90000 : 60000, async () => {
         try {
           await request(`/user/codespaces/${codespace.name}`, { signal });
           return true;
@@ -1381,16 +1393,19 @@
         throw gone;
       }
 
-      if (answered === "private") {
-        // The server is up; the launcher just cannot read a port only a signed-in
-        // browser may open. Hand it to the tab instead of failing.
+      if (answered === "private" || answered === "unverified") {
+        // The port is private (or this browser will not show us a redirect), so
+        // a health check is impossible. The tab is a signed-in browser and can
+        // open it, so hand it over instead of failing.
+        if (answered === "private") log("port is private; handing it to the tab", "warn");
+        else log("this browser will not expose a private port; handing it to the tab", "warn");
         mark("launch", "active", "private port");
         mark("tunnel", "done", host);
         $("result-url").textContent = url;
         $("result").classList.add("on");
         phase(
           "Opened without a health check",
-          `${host} is live, but its port is private, so this page cannot read it. The new tab has it open: if GitHub asks you to sign in, Biko appears right after. If the tab shows 502 instead, the boot log is at https://${codespace.name}-8081.app.github.dev.`,
+          `${host} cannot be read from this page: Codespaces keeps a forwarded port private, so it answers a script with a sign-in redirect instead of the app. The new tab has it open — Biko appears once you are signed in. If it shows 502, the workspace is still installing: refresh in a few seconds, or read the boot log at https://${codespace.name}-8081.app.github.dev.`,
           "unverified"
         );
         if (tab && !tab.closed) {
