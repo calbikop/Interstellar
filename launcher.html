@@ -1,0 +1,1444 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="referrer" content="no-referrer" />
+<meta name="color-scheme" content="dark" />
+<title>Biko - Codespace Bootloader</title>
+<style>
+  :root {
+    --bg: #04080a;
+    --panel: rgba(8, 16, 14, 0.78);
+    --panel-solid: #08100e;
+    --line: rgba(109, 251, 162, 0.16);
+    --line-strong: rgba(109, 251, 162, 0.38);
+    --green: #6dfba2;
+    --green-dim: #3fbe74;
+    --green-deep: #0e2a1c;
+    --text: #dff7e9;
+    --muted: #7d9b8c;
+    --danger: #ff6b6b;
+    --amber: #ffcf6b;
+    --mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
+    --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, system-ui, sans-serif;
+  }
+
+  * { box-sizing: border-box; }
+
+  html, body { min-height: 100%; }
+
+  body {
+    margin: 0;
+    padding: 32px 18px 40px;
+    font-family: var(--sans);
+    color: var(--text);
+    background:
+      radial-gradient(1000px 520px at 50% -10%, rgba(29, 120, 78, 0.30), transparent 65%),
+      radial-gradient(700px 420px at 90% 110%, rgba(16, 86, 62, 0.22), transparent 60%),
+      var(--bg);
+    display: flex;
+    justify-content: center;
+    align-items: flex-start;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* CRT overlay: scanlines and a soft vignette, jailbreak-site style */
+  .crt {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: 9;
+    background:
+      repeating-linear-gradient(0deg, rgba(0, 0, 0, 0.22) 0 1px, transparent 1px 3px),
+      radial-gradient(120% 90% at 50% 50%, transparent 55%, rgba(0, 0, 0, 0.55) 100%);
+    mix-blend-mode: multiply;
+    opacity: 0.55;
+  }
+
+  .shell { width: min(860px, 100%); position: relative; z-index: 1; }
+
+  header.top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    margin-bottom: 22px;
+  }
+
+  .brand { display: flex; align-items: center; gap: 12px; }
+
+  .brand-mark {
+    width: 40px;
+    height: 40px;
+    border-radius: 12px;
+    display: grid;
+    place-items: center;
+    font-family: var(--mono);
+    font-weight: 700;
+    font-size: 20px;
+    color: #04120b;
+    background: linear-gradient(160deg, #9dffc4, #35d47f);
+    box-shadow: 0 0 22px rgba(109, 251, 162, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.5);
+  }
+
+  .brand-text strong {
+    display: block;
+    font-size: 18px;
+    letter-spacing: 0.22em;
+    text-transform: uppercase;
+  }
+
+  .brand-text span {
+    display: block;
+    font-family: var(--mono);
+    font-size: 10.5px;
+    letter-spacing: 0.16em;
+    color: var(--muted);
+    text-transform: uppercase;
+    margin-top: 3px;
+  }
+
+  .pill {
+    font-family: var(--mono);
+    font-size: 10.5px;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--muted);
+    border: 1px solid var(--line);
+    background: rgba(8, 20, 16, 0.7);
+    border-radius: 999px;
+    padding: 7px 12px;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    white-space: nowrap;
+  }
+
+  .pill i {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--green);
+    box-shadow: 0 0 10px var(--green);
+    animation: blink 2.4s infinite;
+  }
+
+  .pill.off i { background: var(--danger); box-shadow: 0 0 10px var(--danger); animation: none; }
+
+  @keyframes blink { 0%, 100% { opacity: 1; } 50% { opacity: 0.25; } }
+
+  .card {
+    position: relative;
+    border: 1px solid var(--line);
+    border-radius: 18px;
+    background: var(--panel);
+    backdrop-filter: blur(14px);
+    box-shadow: 0 30px 70px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.04);
+    padding: 26px 26px 24px;
+    overflow: hidden;
+  }
+
+  .card::before {
+    content: "";
+    position: absolute;
+    inset: 0 0 auto;
+    height: 1px;
+    background: linear-gradient(90deg, transparent, var(--line-strong), transparent);
+  }
+
+  .view { display: none; }
+  .view.on { display: block; animation: rise 0.4s ease both; }
+
+  @keyframes rise { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+
+  h1 {
+    font-size: clamp(22px, 3vw, 28px);
+    margin: 18px 0 8px;
+    letter-spacing: -0.01em;
+    line-height: 1.2;
+  }
+
+  .lede {
+    margin: 0 0 20px;
+    color: var(--muted);
+    font-size: 14.5px;
+    line-height: 1.6;
+    max-width: 60ch;
+  }
+
+  .gh-mark {
+    width: 46px;
+    height: 46px;
+    border-radius: 14px;
+    display: grid;
+    place-items: center;
+    border: 1px solid var(--line);
+    background: rgba(255, 255, 255, 0.03);
+    color: var(--text);
+  }
+
+  .gh-mark svg { width: 26px; height: 26px; fill: currentColor; }
+
+  label.field-label {
+    display: block;
+    font-family: var(--mono);
+    font-size: 10.5px;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--muted);
+    margin: 0 0 8px;
+  }
+
+  .input-row { display: flex; gap: 10px; }
+
+  input[type="text"], input[type="password"], input[type="search"] {
+    flex: 1;
+    min-width: 0;
+    font-family: var(--mono);
+    font-size: 13.5px;
+    color: var(--text);
+    background: rgba(4, 12, 9, 0.85);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    padding: 13px 14px;
+    outline: none;
+    transition: border-color 0.18s, box-shadow 0.18s;
+  }
+
+  input::placeholder { color: #4d6b5d; }
+
+  input:focus {
+    border-color: var(--line-strong);
+    box-shadow: 0 0 0 3px rgba(109, 251, 162, 0.10);
+  }
+
+  button { font-family: inherit; cursor: pointer; }
+
+  .btn {
+    border: 1px solid transparent;
+    border-radius: 12px;
+    padding: 13px 18px;
+    font-size: 14px;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+    color: #04120b;
+    background: linear-gradient(165deg, #9dffc4, #3fdc86);
+    box-shadow: 0 10px 26px rgba(63, 220, 134, 0.25), inset 0 1px 0 rgba(255, 255, 255, 0.45);
+    transition: transform 0.14s, filter 0.18s, box-shadow 0.18s;
+    white-space: nowrap;
+  }
+
+  .btn:hover:not(:disabled) { filter: brightness(1.06); transform: translateY(-1px); }
+  .btn:active:not(:disabled) { transform: translateY(0); }
+  .btn:disabled { opacity: 0.45; cursor: not-allowed; box-shadow: none; }
+
+  .btn.ghost {
+    background: rgba(255, 255, 255, 0.03);
+    color: var(--text);
+    border-color: var(--line);
+    box-shadow: none;
+  }
+
+  .btn.ghost:hover:not(:disabled) { border-color: var(--line-strong); background: rgba(109, 251, 162, 0.07); }
+
+  .btn.big { width: 100%; padding: 16px 18px; font-size: 15px; letter-spacing: 0.08em; text-transform: uppercase; font-family: var(--mono); }
+
+  .meta-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px 18px;
+    align-items: center;
+    margin-top: 16px;
+    font-size: 12.5px;
+    color: var(--muted);
+  }
+
+  .meta-row a { color: var(--green); text-decoration: none; border-bottom: 1px dotted rgba(109, 251, 162, 0.5); }
+  .meta-row a:hover { border-bottom-style: solid; }
+
+  .steps-mini {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 10px;
+    margin: 0 0 22px;
+    padding: 0;
+    list-style: none;
+  }
+
+  .steps-mini li {
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    padding: 10px 12px;
+    font-family: var(--mono);
+    font-size: 10.5px;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--muted);
+    background: rgba(255, 255, 255, 0.015);
+  }
+
+  .steps-mini li b { display: block; color: var(--green); font-size: 12px; margin-bottom: 4px; }
+
+  .notice {
+    margin-top: 16px;
+    border-radius: 12px;
+    border: 1px solid rgba(255, 107, 107, 0.35);
+    background: rgba(255, 107, 107, 0.08);
+    color: #ffc9c9;
+    font-size: 13px;
+    line-height: 1.55;
+    padding: 12px 14px;
+    display: none;
+  }
+
+  .notice.on { display: block; }
+  .notice b { color: #fff; }
+
+  /* Repo picker */
+  .account {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 20px;
+  }
+
+  .account img {
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+    border: 1px solid var(--line);
+    background: #0b1712;
+  }
+
+  .account .who { flex: 1; min-width: 0; }
+  .account .who strong { display: block; font-size: 14px; }
+  .account .who span { display: block; font-family: var(--mono); font-size: 11px; color: var(--muted); margin-top: 2px; }
+
+  .repo-list {
+    margin-top: 14px;
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    background: rgba(3, 9, 7, 0.55);
+    max-height: 286px;
+    overflow: auto;
+    padding: 6px;
+  }
+
+  .repo {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    text-align: left;
+    border: 1px solid transparent;
+    border-radius: 10px;
+    background: transparent;
+    color: var(--text);
+    padding: 11px 12px;
+    transition: background 0.15s, border-color 0.15s;
+  }
+
+  .repo:hover { background: rgba(109, 251, 162, 0.06); }
+
+  .repo[aria-selected="true"] {
+    border-color: var(--line-strong);
+    background: rgba(109, 251, 162, 0.10);
+    box-shadow: inset 0 0 0 1px rgba(109, 251, 162, 0.06);
+  }
+
+  .repo .name {
+    flex: 1;
+    min-width: 0;
+    font-family: var(--mono);
+    font-size: 13px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .repo .name em { color: var(--muted); font-style: normal; }
+
+  .tag {
+    font-family: var(--mono);
+    font-size: 9.5px;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--muted);
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    padding: 3px 8px;
+    flex: none;
+  }
+
+  .tag.biko { color: var(--green); border-color: var(--line-strong); background: rgba(109, 251, 162, 0.10); }
+
+  .picker-foot {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    margin-top: 18px;
+    flex-wrap: wrap;
+  }
+
+  .picked {
+    flex: 1;
+    min-width: 160px;
+    font-family: var(--mono);
+    font-size: 11.5px;
+    color: var(--muted);
+    letter-spacing: 0.04em;
+  }
+
+  .picked b { color: var(--text); font-weight: 600; }
+
+  /* Boot screen */
+  .boot-head {
+    display: grid;
+    grid-template-columns: 132px 1fr;
+    gap: 24px;
+    align-items: center;
+    margin-bottom: 22px;
+  }
+
+  .ring-wrap { position: relative; width: 132px; height: 132px; }
+
+  .ring { width: 132px; height: 132px; transform: rotate(-90deg); }
+
+  .ring circle { fill: none; stroke-width: 7; stroke-linecap: round; }
+
+  .ring .track { stroke: rgba(109, 251, 162, 0.10); }
+
+  .ring .bar {
+    stroke: var(--green);
+    stroke-dasharray: 326.7;
+    stroke-dashoffset: 326.7;
+    transition: stroke-dashoffset 0.6s cubic-bezier(0.4, 0, 0.2, 1);
+    filter: drop-shadow(0 0 8px rgba(109, 251, 162, 0.55));
+  }
+
+  .ring-label {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-content: center;
+    text-align: center;
+    font-family: var(--mono);
+  }
+
+  .ring-label span { font-size: 27px; font-weight: 700; letter-spacing: -0.03em; }
+  .ring-label small { font-size: 9.5px; letter-spacing: 0.22em; color: var(--muted); text-transform: uppercase; }
+
+  .phase {
+    font-family: var(--mono);
+    font-size: 11px;
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+    color: var(--green);
+    margin: 0 0 8px;
+  }
+
+  .phase-title {
+    margin: 0 0 8px;
+    font-size: clamp(18px, 2.6vw, 23px);
+    letter-spacing: -0.01em;
+  }
+
+  .phase-sub { margin: 0; color: var(--muted); font-size: 13px; line-height: 1.55; }
+
+  .steps { list-style: none; margin: 0 0 18px; padding: 0; }
+
+  .steps li {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+    font-family: var(--mono);
+    font-size: 11.5px;
+    letter-spacing: 0.03em;
+    padding: 7px 0;
+    border-bottom: 1px dashed rgba(109, 251, 162, 0.08);
+    color: #5d7a6c;
+  }
+
+  .steps li:last-child { border-bottom: 0; }
+
+  .steps li .mark { color: #3a5145; flex: none; width: 22px; }
+
+  .steps li .label { flex: none; }
+
+  .steps li .note {
+    flex: 1;
+    text-align: right;
+    color: #4b6759;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 10.5px;
+  }
+
+  .steps li[data-state="active"] { color: var(--amber); }
+  .steps li[data-state="active"] .mark { color: var(--amber); animation: blink 1.1s infinite; }
+  .steps li[data-state="done"] { color: var(--text); }
+  .steps li[data-state="done"] .mark { color: var(--green); }
+  .steps li[data-state="done"] .note { color: var(--green-dim); }
+  .steps li[data-state="fail"] { color: #ffb3b3; }
+  .steps li[data-state="fail"] .mark { color: var(--danger); }
+
+  .log {
+    font-family: var(--mono);
+    font-size: 11px;
+    line-height: 1.75;
+    color: #86b79c;
+    background: #030a07;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    padding: 12px 14px;
+    height: 152px;
+    overflow: auto;
+    white-space: pre-wrap;
+    word-break: break-word;
+  }
+
+  .log .t { color: #3f5c4e; }
+  .log .ok { color: var(--green); }
+  .log .err { color: var(--danger); }
+  .log .warn { color: var(--amber); }
+
+  .log::-webkit-scrollbar, .repo-list::-webkit-scrollbar { width: 8px; }
+  .log::-webkit-scrollbar-thumb, .repo-list::-webkit-scrollbar-thumb { background: rgba(109, 251, 162, 0.18); border-radius: 8px; }
+
+  .boot-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 18px; }
+
+  .result {
+    display: none;
+    margin-top: 18px;
+    border: 1px solid var(--line-strong);
+    border-radius: 14px;
+    background: rgba(109, 251, 162, 0.07);
+    padding: 16px;
+  }
+
+  .result.on { display: block; }
+
+  .result .url {
+    font-family: var(--mono);
+    font-size: 12.5px;
+    color: var(--green);
+    word-break: break-all;
+    margin: 0 0 12px;
+  }
+
+  .result .row { display: flex; flex-wrap: wrap; gap: 10px; }
+
+  footer.foot {
+    margin-top: 18px;
+    font-size: 11.5px;
+    line-height: 1.6;
+    color: #54705f;
+    text-align: center;
+  }
+
+  footer.foot a { color: #7fb397; }
+
+  @media (max-width: 640px) {
+    body { padding: 22px 12px 30px; }
+    .card { padding: 22px 18px; border-radius: 16px; }
+    .steps-mini { grid-template-columns: 1fr; }
+    .boot-head { grid-template-columns: 1fr; justify-items: center; text-align: center; }
+    .phase-sub { text-align: left; }
+    .steps li .note { display: none; }
+    .input-row { flex-direction: column; }
+    .input-row .btn { width: 100%; }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    * { animation: none !important; transition: none !important; }
+  }
+</style>
+</head>
+<body>
+<div class="crt" aria-hidden="true"></div>
+
+<main class="shell">
+  <header class="top">
+    <div class="brand">
+      <div class="brand-mark" aria-hidden="true">B</div>
+      <div class="brand-text">
+        <strong>Biko</strong>
+        <span>Codespace bootloader</span>
+      </div>
+    </div>
+    <div class="pill off" id="status-pill"><i></i><span id="status-text">not connected</span></div>
+  </header>
+
+  <!-- 1. Sign in -->
+  <section class="view on" id="view-auth" aria-labelledby="auth-title">
+    <div class="card">
+      <div class="gh-mark" aria-hidden="true">
+        <svg viewBox="0 0 16 16" role="img" aria-hidden="true">
+          <path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"></path>
+        </svg>
+      </div>
+
+      <h1 id="auth-title">Sign in with GitHub</h1>
+      <p class="lede">
+        Biko boots inside your own GitHub Codespace, so nothing has to be installed on this machine.
+        Sign in, pick the repository, and the bootloader creates or wakes a workspace, runs
+        <code>pnpm i &amp;&amp; pnpm start</code>, and opens the forwarded port in a new tab.
+      </p>
+
+      <ul class="steps-mini">
+        <li><b>01</b>Sign in with a token</li>
+        <li><b>02</b>Pick your Biko repo</li>
+        <li><b>03</b>Watch it boot</li>
+      </ul>
+
+      <form id="auth-form" autocomplete="off">
+        <label class="field-label" for="token-input">GitHub token (classic, scopes: repo + codespace)</label>
+        <div class="input-row">
+          <input id="token-input" name="token" type="password" spellcheck="false" placeholder="ghp_..." aria-describedby="token-help" required />
+          <button class="btn" id="auth-submit" type="submit">Connect</button>
+        </div>
+      </form>
+
+      <div class="notice" id="auth-error" role="alert"></div>
+
+      <div class="meta-row" id="token-help">
+        <a href="https://github.com/settings/tokens/new?scopes=codespace,repo&amp;description=Biko%20bootloader" target="_blank" rel="noreferrer noopener">Create a token with the right scopes</a>
+        <span>Stored only in this browser, sent only to api.github.com.</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- 2. Pick a repository -->
+  <section class="view" id="view-repo" aria-labelledby="repo-title">
+    <div class="card">
+      <div class="account">
+        <img id="avatar" alt="" />
+        <div class="who">
+          <strong id="login-name">&nbsp;</strong>
+          <span id="login-scopes"></span>
+        </div>
+        <button class="btn ghost" id="sign-out" type="button">Sign out</button>
+      </div>
+
+      <h1 id="repo-title">Choose a repository</h1>
+      <p class="lede">Biko is created or resumed from the repository you pick. Repositories you own or collaborate on are listed below.</p>
+
+      <label class="field-label" for="repo-search">Filter</label>
+      <input id="repo-search" type="search" placeholder="owner/repo" spellcheck="false" />
+
+      <div class="repo-list" id="repo-list" role="listbox" aria-label="Repositories"></div>
+
+      <div class="picker-foot">
+        <div class="picked" id="picked">No repository selected</div>
+        <button class="btn" id="boot-btn" type="button" disabled>Boot Biko</button>
+      </div>
+
+      <div class="notice" id="repo-error" role="alert"></div>
+    </div>
+  </section>
+
+  <!-- 3. Boot -->
+  <section class="view" id="view-boot" aria-labelledby="phase-title">
+    <div class="card">
+      <div class="boot-head">
+        <div class="ring-wrap">
+          <svg class="ring" viewBox="0 0 120 120" aria-hidden="true">
+            <circle class="track" cx="60" cy="60" r="52"></circle>
+            <circle class="bar" id="ring-bar" cx="60" cy="60" r="52"></circle>
+          </svg>
+          <div class="ring-label">
+            <span id="percent">0</span>
+            <small>percent</small>
+          </div>
+        </div>
+        <div>
+          <p class="phase" id="phase">booting</p>
+          <h2 class="phase-title" id="phase-title">Opening your workspace</h2>
+          <p class="phase-sub" id="phase-sub">This is the slow part. Keep this tab open; Biko will appear in the tab that was already opened for you.</p>
+        </div>
+      </div>
+
+      <ol class="steps" id="steps"></ol>
+
+      <div class="log" id="log" role="log" aria-live="polite" aria-label="Boot log"></div>
+
+      <div class="result" id="result">
+        <p class="url" id="result-url"></p>
+        <div class="row">
+          <button class="btn" id="open-again" type="button">Open Biko</button>
+          <button class="btn ghost" id="copy-url" type="button">Copy URL</button>
+          <button class="btn ghost" id="stop-here" type="button">Done</button>
+        </div>
+      </div>
+
+      <div class="boot-actions">
+        <button class="btn ghost" id="cancel-btn" type="button">Cancel</button>
+        <button class="btn" id="retry-btn" type="button" hidden>Try again</button>
+        <button class="btn ghost" id="change-repo" type="button" hidden>Pick another repo</button>
+      </div>
+    </div>
+  </section>
+
+  <footer class="foot">
+    Biko is a community proxy fork. Codespaces are billed to your GitHub account &mdash;
+    stop them at <a href="https://github.com/codespaces" target="_blank" rel="noreferrer noopener">github.com/codespaces</a>.
+  </footer>
+</main>
+
+<script>
+(() => {
+  "use strict";
+
+  const API = "https://api.github.com";
+  const DEFAULT_REPO = "calbikop/Interstellar";
+  const PREFERRED_PORT = 8080;
+  const TOKEN_KEY = "biko.token";
+  const REPO_KEY = "biko.repo";
+  const RING_LENGTH = 326.7;
+
+  const STEPS = [
+    ["auth", "Verify identity", "token"],
+    ["lookup", "Scan workspaces", "existing codespaces"],
+    ["allocate", "Allocate workspace", "create or wake"],
+    ["provision", "Provision machine", "container"],
+    ["install", "Install dependencies", "pnpm install"],
+    ["launch", "Start Biko", "pnpm start"],
+    ["tunnel", "Forward port", "public url"],
+  ];
+
+  // file:// pages can have storage disabled; never let that break the bootloader
+  const storage = {
+    get(key) { try { return localStorage.getItem(key) || ""; } catch { return ""; } },
+    set(key, value) { try { localStorage.setItem(key, value); } catch { /* ignore */ } },
+    remove(key) { try { localStorage.removeItem(key); } catch { /* ignore */ } },
+  };
+
+  const state = {
+    token: storage.get(TOKEN_KEY),
+    user: null,
+    scopes: "",
+    repos: [],
+    selected: null,
+    running: false,
+    controller: null,
+    startedAt: 0,
+    reused: false,
+    url: "",
+    tab: null,
+    codespace: null,
+  };
+
+  const $ = id => document.getElementById(id);
+  const views = { auth: $("view-auth"), repo: $("view-repo"), boot: $("view-boot") };
+
+  /* ---------- helpers ---------- */
+
+  const sleep = (ms, signal) =>
+    new Promise((resolve, reject) => {
+      if (signal?.aborted) return reject(abortError());
+      const timer = setTimeout(resolve, ms);
+      signal?.addEventListener("abort", () => {
+        clearTimeout(timer);
+        reject(abortError());
+      }, { once: true });
+    });
+
+  function abortError() {
+    try { return new DOMException("Aborted", "AbortError"); }
+    catch { const e = new Error("Aborted"); e.name = "AbortError"; return e; }
+  }
+
+  const escapeHtml = value =>
+    String(value).replace(/[&<>"']/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[ch]);
+
+  function formatDuration(seconds) {
+    const m = Math.floor(seconds / 60);
+    const s = Math.round(seconds % 60);
+    return m ? `${m}m ${String(s).padStart(2, "0")}s` : `${s}s`;
+  }
+
+  function showView(name) {
+    for (const [key, node] of Object.entries(views)) node.classList.toggle("on", key === name);
+  }
+
+  function setStatus(text, connected) {
+    $("status-text").textContent = text;
+    $("status-pill").classList.toggle("off", !connected);
+  }
+
+  function notice(node, html) {
+    if (!html) {
+      node.classList.remove("on");
+      node.textContent = "";
+      return;
+    }
+    node.innerHTML = html;
+    node.classList.add("on");
+  }
+
+  /* ---------- GitHub API ---------- */
+
+  function headers(body) {
+    return {
+      Accept: "application/vnd.github+json",
+      Authorization: `Bearer ${state.token}`,
+      "X-GitHub-Api-Version": "2022-11-28",
+      ...(body ? { "Content-Type": "application/json" } : {}),
+    };
+  }
+
+  async function request(path, { method = "GET", body, signal, retries } = {}) {
+    const url = path.startsWith("http") ? path : API + path;
+    const attempts = retries ?? (method === "GET" ? 3 : 1);
+    let res;
+
+    for (let attempt = 1; ; attempt += 1) {
+      try {
+        res = await fetch(url, {
+          method,
+          signal,
+          cache: "no-store",
+          headers: headers(Boolean(body)),
+          body: body ? JSON.stringify(body) : undefined,
+        });
+        break;
+      } catch (error) {
+        if (error.name === "AbortError") throw error;
+        if (attempt < attempts) {
+          log(`network hiccup on ${path.split("?")[0]} (${error.message || "fetch failed"}); retrying`, "warn");
+          await sleep(1000 * attempt, signal);
+          continue;
+        }
+        const detail = error && error.message ? ` (${error.message})` : "";
+        throw withHint(
+          new Error(`Could not reach api.github.com${detail}. Check your connection and retry.`),
+          0,
+          path
+        );
+      }
+    }
+
+    const scopes = res.headers.get("x-oauth-scopes");
+    if (scopes) state.scopes = scopes;
+
+    let text = "";
+    try {
+      text = await res.text();
+    } catch (error) {
+      if (error.name === "AbortError") throw error;
+      throw withHint(
+        new Error(`The GitHub response broke off mid-way (${error.message || "connection lost"}). Retry the boot.`),
+        0,
+        path
+      );
+    }
+    let data = null;
+    if (text) {
+      try { data = JSON.parse(text); } catch { data = null; }
+    }
+
+    if (!res.ok) {
+      const message = (data && data.message) || `GitHub returned HTTP ${res.status}`;
+      throw withHint(new Error(message), res.status, path);
+    }
+    return data;
+  }
+
+  function withHint(error, status, path = "") {
+    let hint = "";
+    if (status === 401) hint = "The token is invalid or expired. Sign in again with a fresh token.";
+    else if (status === 403) hint = "GitHub refused the request. A classic token needs the repo and codespace scopes.";
+    else if (status === 404 && path.includes("/codespaces")) hint = "This token cannot see Codespaces. Recreate it with the codespace scope.";
+    else if (status === 422) hint = "GitHub accepted the token but could not start a workspace here (quota, repository policy, or archived repo).";
+    else if (status === 0) hint = "";
+    error.status = status;
+    error.hint = hint;
+    return error;
+  }
+
+  async function loadUser() {
+    // Goes through request() so a single network blip retries instead of
+    // rejecting the token and sending the user back to the sign-in form.
+    const user = await request("/user");
+    if (!user || !user.login) throw new Error("GitHub did not accept this token for a user account.");
+    return user;
+  }
+
+  function missingCodespaceScope() {
+    const list = state.scopes.split(",").map(s => s.trim()).filter(Boolean);
+    if (!list.length || list.includes("*")) return false;
+    return !list.includes("codespace");
+  }
+
+  async function loadRepos() {
+    const repos = await request("/user/repos?per_page=100&sort=pushed&affiliation=owner,collaborator,organization_member");
+    state.repos = (Array.isArray(repos) ? repos : []).map(repo => ({
+      full_name: repo.full_name,
+      name: repo.name,
+      owner: repo.owner?.login || repo.full_name.split("/")[0],
+      private: Boolean(repo.private),
+      branch: repo.default_branch || "main",
+      updated: repo.pushed_at || repo.updated_at || "",
+    }));
+  }
+
+  /* ---------- auth view ---------- */
+
+  $("auth-form").addEventListener("submit", async event => {
+    event.preventDefault();
+    const input = $("token-input");
+    const token = input.value.trim();
+    if (!token) return;
+    notice($("auth-error"), "");
+    const button = $("auth-submit");
+    button.disabled = true;
+    button.textContent = "Checking";
+    try {
+      state.token = token;
+      state.user = await loadUser();
+      storage.set(TOKEN_KEY, token);
+      input.value = "";
+      await enterRepoView();
+    } catch (error) {
+      state.token = "";
+      storage.remove(TOKEN_KEY);
+      notice($("auth-error"), `<b>Sign-in failed.</b> ${escapeHtml(error.message)}${error.hint ? ` ${escapeHtml(error.hint)}` : ""}`);
+    } finally {
+      button.disabled = false;
+      button.textContent = "Connect";
+    }
+  });
+
+  /* ---------- repo view ---------- */
+
+  async function enterRepoView() {
+    setStatus(`@${state.user.login}`, true);
+    $("avatar").src = state.user.avatar_url;
+    $("avatar").alt = `${state.user.login} avatar`;
+    $("login-name").textContent = state.user.name ? `${state.user.name} (@${state.user.login})` : `@${state.user.login}`;
+    $("login-scopes").textContent = missingCodespaceScope()
+      ? "token is missing the codespace scope"
+      : "github token verified";
+    showView("repo");
+    $("repo-list").innerHTML = '<div class="repo" style="cursor:default;color:#4d6b5d;font-family:var(--mono);font-size:11px">loading repositories...</div>';
+
+    try {
+      await loadRepos();
+      notice($("repo-error"), "");
+      renderRepos();
+      autoSelect();
+    } catch (error) {
+      $("repo-list").innerHTML = "";
+      notice($("repo-error"), `<b>Could not list repositories.</b> ${escapeHtml(error.message)}${error.hint ? ` ${escapeHtml(error.hint)}` : ""}`);
+    }
+  }
+
+  function renderRepos() {
+    const query = $("repo-search").value.trim().toLowerCase();
+    const list = $("repo-list");
+    list.innerHTML = "";
+
+    const repos = state.repos.filter(repo => !query || repo.full_name.toLowerCase().includes(query));
+    if (!repos.length) {
+      const empty = document.createElement("div");
+      empty.style.cssText = "color:#4d6b5d;font-family:var(--mono);font-size:11px;padding:12px";
+      empty.textContent = state.repos.length ? "No repository matches that filter." : "No repositories found for this token.";
+      list.appendChild(empty);
+      return;
+    }
+
+    for (const repo of repos) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "repo";
+      button.setAttribute("role", "option");
+      button.dataset.full = repo.full_name;
+      button.setAttribute("aria-selected", String(state.selected?.full_name === repo.full_name));
+
+      const name = document.createElement("span");
+      name.className = "name";
+      name.innerHTML = `${escapeHtml(repo.owner)}<em>/</em>${escapeHtml(repo.name)}`;
+      button.appendChild(name);
+
+      if (repo.private) {
+        const tag = document.createElement("span");
+        tag.className = "tag";
+        tag.textContent = "private";
+        button.appendChild(tag);
+      }
+
+      if (repo.full_name.toLowerCase() === DEFAULT_REPO.toLowerCase() || /biko/i.test(repo.name)) {
+        const tag = document.createElement("span");
+        tag.className = "tag biko";
+        tag.textContent = "biko";
+        button.appendChild(tag);
+      }
+
+      button.addEventListener("click", () => selectRepo(repo));
+      list.appendChild(button);
+    }
+  }
+
+  function selectRepo(repo) {
+    state.selected = repo;
+    storage.set(REPO_KEY, repo.full_name);
+    for (const node of document.querySelectorAll(".repo[data-full]")) {
+      node.setAttribute("aria-selected", String(node.dataset.full === repo.full_name));
+    }
+    $("picked").innerHTML = `Selected: <b>${escapeHtml(repo.full_name)}</b> &middot; branch ${escapeHtml(repo.branch)}`;
+    $("boot-btn").disabled = false;
+  }
+
+  function autoSelect() {
+    const wanted = storage.get(REPO_KEY) || new URLSearchParams(location.search).get("repo") || "";
+    const repo =
+      state.repos.find(r => r.full_name.toLowerCase() === wanted.toLowerCase()) ||
+      state.repos.find(r => r.full_name.toLowerCase() === DEFAULT_REPO.toLowerCase()) ||
+      state.repos.find(r => /biko/i.test(r.full_name)) ||
+      state.repos.find(r => /interstellar/i.test(r.full_name)) ||
+      state.repos[0];
+    if (repo) selectRepo(repo);
+  }
+
+  $("repo-search").addEventListener("input", renderRepos);
+
+  $("sign-out").addEventListener("click", () => {
+    state.token = "";
+    state.user = null;
+    state.scopes = "";
+    state.repos = [];
+    state.selected = null;
+    storage.remove(TOKEN_KEY);
+    storage.remove(REPO_KEY);
+    setStatus("not connected", false);
+    showView("auth");
+  });
+
+  $("boot-btn").addEventListener("click", () => boot());
+
+  /* ---------- boot view ---------- */
+
+  function renderSteps() {
+    const list = $("steps");
+    list.innerHTML = "";
+    for (const [id, label] of STEPS) {
+      const item = document.createElement("li");
+      item.id = `step-${id}`;
+      item.dataset.state = "idle";
+      const mark = document.createElement("span");
+      mark.className = "mark";
+      mark.textContent = "[ ]";
+      const text = document.createElement("span");
+      text.className = "label";
+      text.textContent = label;
+      const note = document.createElement("span");
+      note.className = "note";
+      item.append(mark, text, note);
+      list.appendChild(item);
+    }
+  }
+
+  function mark(id, status, note) {
+    const item = $(`step-${id}`);
+    if (!item) return;
+    item.dataset.state = status;
+    item.querySelector(".mark").textContent = status === "done" ? "[+]" : status === "fail" ? "[x]" : status === "active" ? "[~]" : "[ ]";
+    if (note !== undefined) item.querySelector(".note").textContent = note;
+    const done = document.querySelectorAll("#steps li[data-state='done']").length;
+    const percent = Math.round((done / STEPS.length) * 100);
+    $("ring-bar").style.strokeDashoffset = String(RING_LENGTH * (1 - percent / 100));
+    $("percent").textContent = String(percent);
+  }
+
+  function failActiveSteps() {
+    for (const item of document.querySelectorAll("#steps li[data-state='active']")) item.dataset.state = "fail";
+  }
+
+  function log(message, kind = "") {
+    const line = document.createElement("div");
+    const time = new Date().toLocaleTimeString([], { hour12: false });
+    line.innerHTML = `<span class="t">${time}</span> <span class="ok">&gt;&gt;</span> <span class="${kind}">${escapeHtml(message)}</span>`;
+    const box = $("log");
+    box.appendChild(line);
+    box.scrollTop = box.scrollHeight;
+  }
+
+  function phase(title, sub, label = "booting") {
+    $("phase").textContent = label;
+    $("phase-title").textContent = title;
+    $("phase-sub").textContent = sub;
+  }
+
+  function bootActions(mode) {
+    $("cancel-btn").hidden = mode !== "running";
+    $("retry-btn").hidden = mode !== "failed";
+    $("change-repo").hidden = mode !== "failed" && mode !== "done";
+  }
+
+  function writePlaceholder(tab, fullName) {
+    if (!tab || tab.closed) return;
+    try {
+      tab.document.open();
+      tab.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>Biko is booting</title>
+<style>
+  html,body{height:100%;margin:0;background:#04080a;color:#dff7e9;font-family:ui-monospace,Menlo,Consolas,monospace;display:grid;place-items:center}
+  .w{text-align:center;max-width:420px;padding:24px}
+  .b{width:54px;height:54px;margin:0 auto 18px;border-radius:16px;display:grid;place-items:center;font-weight:700;font-size:26px;color:#04120b;background:linear-gradient(160deg,#9dffc4,#35d47f)}
+  h1{font-size:17px;letter-spacing:.16em;text-transform:uppercase;margin:0 0 6px}
+  p{color:#7d9b8c;font-size:12px;margin:0}
+  .bar{margin:20px auto 0;width:180px;height:4px;border-radius:99px;background:rgba(109,251,162,.14);overflow:hidden}
+  .bar span{display:block;height:100%;width:40%;background:#6dfba2;animation:s 1.3s ease-in-out infinite}
+  @keyframes s{0%{transform:translateX(-110%)}100%{transform:translateX(320%)}}
+</style></head><body><div class="w"><div class="b">B</div><h1>Biko is booting</h1>
+<p>${escapeHtml(fullName)}</p><div class="bar"><span></span></div>
+<p style="margin-top:16px">This tab opens the proxy as soon as the server answers.</p></div></body></html>`);
+      tab.document.close();
+    } catch {
+      /* the tab may already be navigating; nothing to do */
+    }
+  }
+
+  function pickCodespace(codespaces) {
+    if (!codespaces.length) return null;
+    const rank = cs => {
+      if (cs.state === "Available") return 0;
+      if (["Starting", "Provisioning", "Queued", "Created", "Updating"].includes(cs.state)) return 1;
+      if (cs.state === "Shutdown") return 2;
+      return 3;
+    };
+    return [...codespaces].sort((a, b) => rank(a) - rank(b))[0];
+  }
+
+  async function waitForAvailable(name, signal) {
+    const deadline = Date.now() + 12 * 60 * 1000;
+    let last = "";
+    while (Date.now() < deadline) {
+      const codespace = await request(`/user/codespaces/${name}`, { signal });
+      const current = codespace.state || "Unknown";
+      if (current !== last) {
+        log(`workspace state: ${current.toLowerCase()}`);
+        mark("provision", "active", current.toLowerCase());
+        last = current;
+      }
+      if (current === "Available") return codespace;
+      if (["Failed", "Deleted", "Moved", "Unavailable"].includes(current)) {
+        throw withHint(new Error(`The workspace entered state "${current}".`), 0);
+      }
+      await sleep(3000, signal);
+    }
+    throw new Error("Timed out waiting for the workspace to boot (12 minutes).");
+  }
+
+  async function waitForPort(name, signal) {
+    const deadline = Date.now() + 16 * 60 * 1000;
+    const started = Date.now();
+    let ticks = 0;
+    let failures = 0;
+    while (Date.now() < deadline) {
+      let raw = null;
+      try {
+        raw = await request(`/user/codespaces/${name}/ports`, { signal, retries: 2 });
+        failures = 0;
+      } catch (error) {
+        if (error.name === "AbortError") throw error;
+        failures += 1;
+        log(`could not list forwarded ports (${error.message})`, "warn");
+        // The workspace is up and Biko always listens on 8080, so a blocked or
+        // flaky port listing must not sink the whole boot.
+        if (failures >= 3 || Date.now() - started > 45000) {
+          log(`giving up on the port list; assuming port ${PREFERRED_PORT}`, "warn");
+          return { port: PREFERRED_PORT, state: "open", assumed: true };
+        }
+        await sleep(4000, signal);
+        continue;
+      }
+      const ports = (Array.isArray(raw) ? raw : raw?.ports || []).filter(port => port && port.port && (!port.state || port.state === "open"));
+      if (ports.length) {
+        ports.sort((a, b) =>
+          a.port === PREFERRED_PORT ? -1 : b.port === PREFERRED_PORT ? 1 : a.port - b.port
+        );
+        return ports[0];
+      }
+      ticks += 1;
+      if (ticks % 4 === 0) {
+        const elapsed = (Date.now() - state.startedAt) / 1000;
+        log(`pnpm install + pnpm start running... ${formatDuration(elapsed)} elapsed`);
+        phase("Building the workspace", "Dependencies are installing and the dev server is starting. The first boot takes the longest.", "installing");
+      }
+      await sleep(4000, signal);
+    }
+    throw new Error("No port opened. The dependency install probably failed; open the workspace and check its terminal.");
+  }
+
+  // Codespaces only runs the lifecycle hooks when the branch actually has a
+  // devcontainer. Without one nothing ever starts the server, so catching it
+  // up front beats waiting out the whole health window for a dead port.
+  async function checkDevcontainer(repo, signal) {
+    const branch = repo.branch || "main";
+    const path = `/repos/${repo.owner}/${repo.name}/contents/.devcontainer/devcontainer.json?ref=${encodeURIComponent(branch)}`;
+    let file;
+    try {
+      file = await request(path, { signal, retries: 2 });
+    } catch (error) {
+      if (error.name === "AbortError") throw error;
+      if (error.status === 404) {
+        const failure = new Error(
+          `${repo.full_name} has no .devcontainer/devcontainer.json on ${branch}, so the workspace never runs pnpm.`
+        );
+        failure.hint =
+          "Push the Biko commit (it adds .devcontainer/, which installs and starts the proxy on port 8080), or run pnpm i && pnpm start yourself inside the workspace.";
+        throw failure;
+      }
+      // Network trouble here must not block a boot that may still work.
+      log(`could not confirm the devcontainer (${error.message}); continuing`, "warn");
+      return false;
+    }
+    if (!file || !file.path) log("the branch reports no devcontainer; continuing anyway", "warn");
+    return true;
+  }
+
+  async function waitForApp(url, signal, timeout = 90000) {
+    const deadline = Date.now() + timeout;
+    const started = Date.now();
+    const host = url.replace(/^https?:\/\//, "");
+    let announced = false;
+    let beat = 0;
+    while (Date.now() < deadline) {
+      try {
+        const response = await fetch(`${url}/health`, { cache: "no-store", signal });
+        if (response.ok) {
+          const data = await response.json().catch(() => null);
+          if (!data || data.app === "biko") return true;
+        }
+      } catch (error) {
+        if (error.name === "AbortError") throw error;
+      }
+      if (!announced) {
+        announced = true;
+        log("port registered; waiting for the proxy to answer its health check");
+      }
+      beat += 1;
+      // The gate can run for minutes; keep the log moving so it never looks hung.
+      if (beat % 8 === 0) {
+        log(`still no answer from ${host} after ${formatDuration((Date.now() - started) / 1000)}`, "warn");
+      }
+      await sleep(2500, signal);
+    }
+    log(`no answer from ${host} after ${formatDuration(timeout / 1000)}`, "err");
+    return false;
+  }
+
+  async function boot() {
+    if (state.running || !state.selected) return;
+    const repo = state.selected;
+
+    // Opened inside the click gesture so the popup is allowed; it is pointed at
+    // the real URL once the server is up.
+    const tab = window.open("about:blank", "_blank");
+    writePlaceholder(tab, repo.full_name);
+
+    state.running = true;
+    state.tab = tab;
+    state.url = "";
+    state.startedAt = Date.now();
+    const controller = new AbortController();
+    state.controller = controller;
+    const { signal } = controller;
+
+    showView("boot");
+    renderSteps();
+    $("log").innerHTML = "";
+    $("result").classList.remove("on");
+    bootActions("running");
+    phase("Opening your workspace", "Signing in, allocating a machine, then installing dependencies.", "booting");
+    log(`booting ${repo.full_name}`);
+
+    try {
+      mark("auth", "active");
+      const user = await request("/user", { signal });
+      state.user = user;
+      mark("auth", "done", `@${user.login}`);
+      if (missingCodespaceScope()) log("token has no codespace scope; workspace calls may fail", "warn");
+
+      await checkDevcontainer(repo, signal);
+
+      mark("lookup", "active");
+      const existing = await request(`/repos/${repo.owner}/${repo.name}/codespaces`, { signal });
+      let codespace = pickCodespace((existing && existing.codespaces) || []);
+
+      if (codespace) {
+        state.reused = true;
+        mark("lookup", "done", codespace.name);
+        log(`found workspace ${codespace.name} (${String(codespace.state).toLowerCase()})`);
+        mark("allocate", "active", "reusing");
+        if (["Shutdown", "Archived", "Unavailable"].includes(codespace.state)) {
+          log("waking the stored workspace");
+          await request(`/user/codespaces/${codespace.name}/start`, { method: "POST", signal });
+        }
+      } else {
+        mark("lookup", "done", "none found");
+        mark("allocate", "active", "creating");
+        log("creating a new codespace (first boot can take a couple of minutes)");
+        codespace = await request(`/repos/${repo.owner}/${repo.name}/codespaces`, {
+          method: "POST",
+          signal,
+          body: { ref: repo.branch || "main", idle_timeout_minutes: 30 },
+        });
+        if (!codespace || !codespace.name) {
+          throw new Error("GitHub did not return a workspace. Create one at github.com/codespaces and try again.");
+        }
+        log(`workspace ${codespace.name} created`);
+      }
+
+      state.codespace = codespace;
+      mark("allocate", "done", codespace.name);
+
+      mark("provision", "active", String(codespace.state || "queued").toLowerCase());
+      phase("Provisioning the machine", "Cold-starting the container image and running the devcontainer lifecycle.", "provisioning");
+      codespace = await waitForAvailable(codespace.name, signal);
+      mark("provision", "done", "online");
+      log("workspace is available");
+
+      mark("install", "active", "pnpm install");
+      phase("Installing dependencies", "pnpm is fetching the proxy, Scramjet and Wisp packages. First boot is the slow one.", "installing");
+      const port = await waitForPort(codespace.name, signal);
+      mark("install", "done", port.assumed ? `port ${port.port} assumed` : "dependencies ready");
+      log(port.assumed ? `using port ${port.port} without the port list` : `port ${port.port} registered`);
+
+      mark("launch", "active", "waiting for the server");
+      phase("Starting Biko", "pnpm start is running; waiting for the proxy to answer on its forwarded URL.", "starting");
+      mark("tunnel", "active", "public url");
+      let portInfo = port;
+      state.portPublic = false;
+      try {
+        portInfo = (await request(`/user/codespaces/${codespace.name}/ports/${port.port}`, {
+          method: "PATCH",
+          signal,
+          body: { visibility: "public" },
+        })) || port;
+        state.portPublic = true;
+      } catch (error) {
+        if (error.name === "AbortError") throw error;
+        log(`could not make the port public (${error.message}); using its current visibility`, "warn");
+      }
+
+      const url = portInfo.browse_url || port.browse_url || `https://${codespace.name}-${port.port}.app.github.dev`;
+      state.url = url;
+      log(`forwarded: ${url}`);
+      // Without the port list we cannot tell install has finished, so the
+      // health gate gets the full first-boot window instead of 90 seconds.
+      const answered = await waitForApp(url, signal, port.assumed ? 10 * 60 * 1000 : 90000);
+      const host = url.replace(/^https?:\/\//, "");
+
+      if (!answered) {
+        // The port exists but this page could not read it. Say exactly that
+        // instead of claiming a dead URL works.
+        mark("launch", state.portPublic === false ? "active" : "fail", state.portPublic === false ? "unverified" : "no answer");
+        mark("tunnel", "done", host);
+        $("result-url").textContent = url;
+        $("result").classList.add("on");
+
+        if (state.portPublic === false) {
+          // A private port answers GitHub's sign-in page, not CORS, so the health
+          // check cannot run even when the server is fine. Hand it to the tab.
+          log("the port is private, so the health check could not run; opening it anyway", "warn");
+          phase(
+            "Opened without a health check",
+            `Port ${port.port} is forwarded but still private, so this page cannot read ${host}. It has been opened in the new tab: if it fails again, delete ${codespace.name} at github.com/codespaces and boot again.`,
+            "unverified"
+          );
+          if (tab && !tab.closed) {
+            try { tab.location.replace(url); } catch { window.open(url, "_blank", "noopener"); }
+          } else {
+            window.open(url, "_blank", "noopener");
+          }
+          bootActions("done");
+          return;
+        }
+
+        const stale = state.reused
+          ? `${codespace.name} may have been created before .devcontainer existed: delete it at github.com/codespaces and boot again`
+          : "Open the workspace terminal and run pnpm i && pnpm start to see what the install or start step reported";
+        const stalled = new Error(`Port ${port.port} was forwarded, but nothing answered on ${host}.`);
+        stalled.hint = `${stale}.`;
+        throw stalled;
+      }
+
+      mark("launch", "done", `port ${port.port}`);
+      mark("tunnel", "done", host);
+      $("percent").textContent = "100";
+      $("ring-bar").style.strokeDashoffset = "0";
+      phase("Biko is live", `Running in ${codespace.name}. The tab opened for you has been pointed at the proxy.`, "ready");
+      $("result-url").textContent = url;
+      $("result").classList.add("on");
+      log("opening Biko in the new tab", "ok");
+
+      if (tab && !tab.closed) {
+        try { tab.location.replace(url); } catch { window.open(url, "_blank", "noopener"); }
+      } else {
+        window.open(url, "_blank", "noopener");
+      }
+      bootActions("done");
+    } catch (error) {
+      if (error.name === "AbortError") {
+        log("boot cancelled", "warn");
+        phase("Cancelled", "The workspace was left running. Pick Boot Biko to resume it.", "stopped");
+        if (tab && !tab.closed) tab.close();
+        bootActions("failed");
+      } else {
+        failActiveSteps();
+        const hint = error.hint ? ` ${error.hint}` : "";
+        log(`error: ${error.message}${hint}`, "err");
+        phase("Boot failed", `${error.message}${hint}`, "failed");
+        bootActions("failed");
+        if (tab && !tab.closed) tab.close();
+      }
+    } finally {
+      state.running = false;
+      state.controller = null;
+    }
+  }
+
+  $("cancel-btn").addEventListener("click", () => state.controller?.abort());
+  $("retry-btn").addEventListener("click", () => boot());
+  $("change-repo").addEventListener("click", () => {
+    showView("repo");
+    setStatus(`@${state.user.login}`, true);
+  });
+  $("open-again").addEventListener("click", () => {
+    if (state.url) window.open(state.url, "_blank", "noopener");
+  });
+  $("stop-here").addEventListener("click", () => bootActions("done"));
+  $("copy-url").addEventListener("click", async () => {
+    if (!state.url) return;
+    try {
+      await navigator.clipboard.writeText(state.url);
+      $("copy-url").textContent = "Copied";
+      setTimeout(() => { $("copy-url").textContent = "Copy URL"; }, 1600);
+    } catch {
+      $("copy-url").textContent = "Copy failed";
+      setTimeout(() => { $("copy-url").textContent = "Copy URL"; }, 1600);
+    }
+  });
+
+  /* ---------- restore session ---------- */
+
+  (async function init() {
+    renderSteps();
+    if (!state.token) return;
+    setStatus("restoring session", false);
+    try {
+      state.user = await loadUser();
+      await enterRepoView();
+    } catch {
+      state.token = "";
+      storage.remove(TOKEN_KEY);
+      setStatus("not connected", false);
+    }
+  })();
+})();
+</script>
+</body>
+</html>

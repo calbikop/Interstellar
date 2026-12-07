@@ -55,16 +55,13 @@ if (!inFrame && !navigator.userAgent.includes("Firefox") && store.get("ab") === 
 }
 
 const SplashT = [
-  "Over 8 Million Users since 2023",
-  "Fastest growing proxy server",
-  "Made by xBubbo",
-  "Check out discord.gg/interstellar :)",
-  "Thanks for using the site",
-  "Follow us on Tiktok (@useinterstellar)",
-  "Subscribe to us on YouTube (@unblocking)",
-  "Subscribe to my Youtube (@xbubbo)",
+  "Biko - your quiet corner of the web",
+  "Light, fast, and free of ads",
+  "No popups. No trackers. Just browsing.",
+  "Thanks for using Biko",
+  "Press ` to panic (customisable in Settings)",
   "Check out the settings page",
-  "Check out our Patreon (https://www.patreon.com/gointerstellar)",
+  "Powered by Scramjet and Wisp",
 ];
 
 let SplashI = Math.floor(Math.random() * SplashT.length);
@@ -142,8 +139,8 @@ document.getElementById("about-blank-button").addEventListener("click", openHome
 (function buildHeading() {
   const heading = document.querySelector("h1.title");
   if (!heading) return;
-  const codes = [73, 110, 116, 101, 114, 115, 116, 101, 108, 108, 97, 114];
-  const twins = { 116: "т", 101: "е", 115: "ѕ", 97: "а", 73: "І" };
+  const codes = [66, 105, 107, 111];
+  const twins = { 66: "В", 105: "і", 107: "к", 111: "о" };
   let text = "";
   for (const code of codes) text += twins[code] && Math.random() < 0.4 ? twins[code] : String.fromCharCode(code);
   heading.textContent = text;

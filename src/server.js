@@ -6,7 +6,6 @@ import { fileURLToPath } from "node:url";
 import chalk from "chalk";
 import mime from "mime";
 import config from "../config.js";
-// import { mountAnalytics } from "./analytics.js";
 import { ghGamesProxies, mountGhGames } from "./games.js";
 import { injectVersionInfo, resolveVersionInfo } from "./version.js";
 import { handleWispUpgrade } from "./workers/wisp.js";
@@ -141,6 +140,12 @@ async function startNodeServer() {
 
   mountGhGames(app);
 
+  // Used by launcher.html to know the instance is actually answering before it
+  // sends the browser to the forwarded URL.
+  app.get("/health", (_req, res) => {
+    res.set("Access-Control-Allow-Origin", "*").set("Cache-Control", "no-store").json({ app: "biko", ready: true });
+  });
+
   const useAssetCache = cacheEnabled && Boolean(vendorMap?.build);
   if (cacheEnabled) {
     console.log(useAssetCache ? chalk.green("📦 Asset caching is enabled (assets cached until the HTML changes)") : chalk.yellow("config.cache.enabled is set but this is not a dist build, so caching is off. Run `pnpm build`."));
@@ -173,8 +178,6 @@ async function startNodeServer() {
       const host = typeof req.body?.host === "string" ? req.body.host.slice(0, 254) : "";
       res.set("Cache-Control", "no-store").json(await blockVerdict(host));
     });
-
-  // if (vendorMap?.analytics) mountAnalytics(app, vendorMap.analytics);
 
   if (!vendorMap) {
     try {
@@ -258,7 +261,7 @@ function workerBasicAuthFailure(request) {
   }
   return new Response("Unauthorized", {
     status: 401,
-    headers: { "WWW-Authenticate": 'Basic realm="Interstellar", charset="UTF-8"' },
+    headers: { "WWW-Authenticate": 'Basic realm="Biko", charset="UTF-8"' },
   });
 }
 
