@@ -3,7 +3,7 @@ const config = {
   // Enable password protection and configure authorized users.
   challenge: false,
   users: {
-    interstellar: "password",
+    biko: "password",
   },
 
   // Blocked Domains
@@ -27,13 +27,13 @@ const config = {
   },
 
   // Masqr
-  // Restrict access to Interstellar using decoy pages and typed trigger phrases.
+  // Restrict access to Biko using decoy pages and typed trigger phrases.
   masqr: {
     enabled: false,
     // Choose a built-in page. Per-cloak triggers override the shared trigger below.
     decoy: "/default/",
     trigger: "james123", // Shared phrase. Enter it anywhere on the decoy page to unlock.
-    searchTrigger: "interstellar", // Search-box phrase, separate from the typed trigger.
+    searchTrigger: "biko", // Search-box phrase, separate from the typed trigger.
     cloaks: {
       default: { trigger: null }, // null inherits masqr.trigger; set a string to override it.
       nginx: { trigger: null },
@@ -58,7 +58,7 @@ const config = {
     // A site's trigger overrides its cloak trigger. searchTrigger keeps the search-box unlock separate.
     sites: [
       { name: "example1", tlds: ["org", "com", "net"], searchTrigger: "example1" },
-      { name: "interstellar", tlds: ["com", "net", "xyz"], searchTrigger: "interstellar2" },
+      { name: "biko", tlds: ["com", "net", "xyz"], searchTrigger: "biko2" },
     ],
   },
 };

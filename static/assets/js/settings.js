@@ -41,15 +41,6 @@ function tokenizeDropdowns() {
 
 document.addEventListener("DOMContentLoaded", () => {
   tokenizeDropdowns();
-  const adTypeElement = document.getElementById("adType");
-  if (adTypeElement) {
-    adTypeElement.addEventListener("change", function () {
-      store.set("ads", this.value === "default" ? "on" : this.value);
-    });
-    const storedAd = store.get("ads");
-    adTypeElement.value = storedAd === "popups" || storedAd === "off" ? storedAd : "default";
-  }
-
   const sjOnly = Array.from(document.querySelectorAll("[data-sj-only]"));
   const uvOnly = Array.from(document.querySelectorAll("[data-uv-only]"));
   function syncProxyCards(proxy) {
@@ -881,7 +872,7 @@ function importSaveData() {
           }
         }
         alert("Your save data has been imported. Please test it out.");
-        alert("If you find any issues then report it in GitHub or the Interstellar Discord.");
+        alert("If you find any issues then report it on the Biko GitHub repository.");
       } catch (error) {
         console.error("Error parsing JSON file:", error);
       }
