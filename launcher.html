@@ -1360,7 +1360,7 @@
         $("result").classList.add("on");
         phase(
           "Opened without a health check",
-          `${host} is live, but its port is private, so this page cannot read it. The new tab has it open: if GitHub asks you to sign in, Biko appears right after.`,
+          `${host} is live, but its port is private, so this page cannot read it. The new tab has it open: if GitHub asks you to sign in, Biko appears right after. If the tab shows 502 instead, the boot log is at https://${codespace.name}-8081.app.github.dev.`,
           "unverified"
         );
         if (tab && !tab.closed) {
