@@ -1199,6 +1199,19 @@
     return true;
   }
 
+  // A private port answers with a redirect to GitHub's sign-in page. The browser
+  // hands that to script as an opaque redirect rather than a CORS failure, which
+  // is how a live-but-private port can be told apart from a dead one.
+  async function portIsPrivate(url, signal) {
+    try {
+      const response = await fetch(url, { redirect: "manual", cache: "no-store", signal });
+      return response.type === "opaqueredirect" || (response.status === 0 && !response.ok);
+    } catch (error) {
+      if (error.name === "AbortError") throw error;
+      return false;
+    }
+  }
+
   async function waitForApp(url, signal, timeout = 90000) {
     const deadline = Date.now() + timeout;
     const started = Date.now();
@@ -1214,6 +1227,12 @@
         }
       } catch (error) {
         if (error.name === "AbortError") throw error;
+        // Nothing readable came back, but the tunnel may still be serving a
+        // private port. Halve the traffic by only probing every other beat.
+        if (beat % 2 === 1 && (await portIsPrivate(url, signal))) {
+          log(`${host} answers with a sign-in redirect: the port is private`, "warn");
+          return "private";
+        }
       }
       if (!announced) {
         announced = true;
@@ -1332,37 +1351,37 @@
       const answered = await waitForApp(url, signal, port.assumed ? 10 * 60 * 1000 : 90000);
       const host = url.replace(/^https?:\/\//, "");
 
-      if (!answered) {
-        // The port exists but this page could not read it. Say exactly that
-        // instead of claiming a dead URL works.
-        mark("launch", state.portPublic === false ? "active" : "fail", state.portPublic === false ? "unverified" : "no answer");
+      if (answered === "private") {
+        // The server is up; the launcher just cannot read a port only a signed-in
+        // browser may open. Hand it to the tab instead of failing.
+        mark("launch", "active", "private port");
         mark("tunnel", "done", host);
         $("result-url").textContent = url;
         $("result").classList.add("on");
-
-        if (state.portPublic === false) {
-          // A private port answers GitHub's sign-in page, not CORS, so the health
-          // check cannot run even when the server is fine. Hand it to the tab.
-          log("the port is private, so the health check could not run; opening it anyway", "warn");
-          phase(
-            "Opened without a health check",
-            `Port ${port.port} is forwarded but still private, so this page cannot read ${host}. It has been opened in the new tab: if it fails again, delete ${codespace.name} at github.com/codespaces and boot again.`,
-            "unverified"
-          );
-          if (tab && !tab.closed) {
-            try { tab.location.replace(url); } catch { window.open(url, "_blank", "noopener"); }
-          } else {
-            window.open(url, "_blank", "noopener");
-          }
-          bootActions("done");
-          return;
+        phase(
+          "Opened without a health check",
+          `${host} is live, but its port is private, so this page cannot read it. The new tab has it open: if GitHub asks you to sign in, Biko appears right after.`,
+          "unverified"
+        );
+        if (tab && !tab.closed) {
+          try { tab.location.replace(url); } catch { window.open(url, "_blank", "noopener"); }
+        } else {
+          window.open(url, "_blank", "noopener");
         }
+        bootActions("done");
+        return;
+      }
 
-        const stale = state.reused
-          ? `${codespace.name} may have been created before .devcontainer existed: delete it at github.com/codespaces and boot again`
-          : "Open the workspace terminal and run pnpm i && pnpm start to see what the install or start step reported";
+      if (answered !== true) {
+        // Nothing answered at all: the port is forwarded but empty.
+        mark("launch", "fail", "no answer");
+        mark("tunnel", "done", host);
+        $("result-url").textContent = url;
+        $("result").classList.add("on");
         const stalled = new Error(`Port ${port.port} was forwarded, but nothing answered on ${host}.`);
-        stalled.hint = `${stale}.`;
+        stalled.hint = state.reused
+          ? `${codespace.name} may have been created before .devcontainer existed: delete it at github.com/codespaces and boot again.`
+          : "Open the workspace terminal and run pnpm i && pnpm start to see what the install or start step reported.";
         throw stalled;
       }
 
