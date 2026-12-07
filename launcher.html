@@ -684,6 +684,7 @@
   <footer class="foot">
     Biko is a community proxy fork. Codespaces are billed to your GitHub account &mdash;
     stop them at <a href="https://github.com/codespaces" target="_blank" rel="noreferrer noopener">github.com/codespaces</a>.
+    <span id="build" style="display:block;margin-top:6px;opacity:.65;font-size:12px"></span>
   </footer>
 </main>
 
@@ -692,6 +693,8 @@
   "use strict";
 
   const API = "https://api.github.com";
+  // Shown in the footer so a page left open across an edit is recognisable.
+  const BUILD = "2026-12-07 17:40";
   const DEFAULT_REPO = "calbikop/Interstellar";
   const PREFERRED_PORT = 8080;
   const TOKEN_KEY = "biko.token";
@@ -1212,7 +1215,7 @@
     }
   }
 
-  async function waitForApp(url, signal, timeout = 90000) {
+  async function waitForApp(url, signal, timeout = 90000, alive = null) {
     const deadline = Date.now() + timeout;
     const started = Date.now();
     const host = url.replace(/^https?:\/\//, "");
@@ -1227,11 +1230,21 @@
         }
       } catch (error) {
         if (error.name === "AbortError") throw error;
-        // Nothing readable came back, but the tunnel may still be serving a
-        // private port. Halve the traffic by only probing every other beat.
-        if (beat % 2 === 1 && (await portIsPrivate(url, signal))) {
-          log(`${host} answers with a sign-in redirect: the port is private`, "warn");
-          return "private";
+      }
+      // Nothing readable came back (CORS failure or 404), but the tunnel may
+      // still be serving a private port. Probing every other beat halves the
+      // traffic; starting at beat 0 means it settles within seconds.
+      if (beat % 2 === 0 && (await portIsPrivate(url, signal))) {
+        log(`${host} answers with a sign-in redirect: the port is private`, "warn");
+        return "private";
+      }
+      // A workspace deleted in another tab is never going to answer; stop
+      // burning the whole window on it.
+      if (alive && beat % 8 === 0) {
+        const stillThere = await alive();
+        if (stillThere === false) {
+          log("the workspace no longer exists", "err");
+          return "gone";
         }
       }
       if (!announced) {
@@ -1348,8 +1361,25 @@
       log(`forwarded: ${url}`);
       // Without the port list we cannot tell install has finished, so the
       // health gate gets the full first-boot window instead of 90 seconds.
-      const answered = await waitForApp(url, signal, port.assumed ? 10 * 60 * 1000 : 90000);
+      const answered = await waitForApp(url, signal, port.assumed ? 10 * 60 * 1000 : 90000, async () => {
+        try {
+          await request(`/user/codespaces/${codespace.name}`, { signal });
+          return true;
+        } catch (error) {
+          if (error.name === "AbortError") throw error;
+          // Only a 404 means it is gone; a blip must not abort the wait.
+          return error.status !== 404;
+        }
+      });
       const host = url.replace(/^https?:\/\//, "");
+
+      if (answered === "gone") {
+        mark("launch", "fail", "workspace gone");
+        mark("tunnel", "fail", "workspace gone");
+        const gone = new Error(`Workspace ${codespace.name} no longer exists.`);
+        gone.hint = "It was deleted or expired while booting. Press Try again to boot a fresh one.";
+        throw gone;
+      }
 
       if (answered === "private") {
         // The server is up; the launcher just cannot read a port only a signed-in
@@ -1447,6 +1477,7 @@
 
   (async function init() {
     renderSteps();
+    $("build").textContent = `bootloader build ${BUILD} \u00b7 reload this page after updating the file`;
     if (!state.token) return;
     setStatus("restoring session", false);
     try {
