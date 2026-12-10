@@ -1,11 +1,14 @@
-This project provides a HTML bootloader for the Interstellar project, and it removes ads aswell.
+# Interstellar HTML Bootloader
 
-To deploy, follow those steps:
-1.Login/Sign up to GitHub
-2.Fork this repository
-3.Go to your forked repository and clone it on your local machine
-4.Once cloned, open the HTML file on your local machine
-5.Select "Create your token"
-6.Login with GitHub, scroll down and create your token. Copy it.
-7.Go back to the bootloader, paste your token.
-8.Select your forked repo and boot.
+This project provides an HTML bootloader for the Interstellar project, complete with built-in ad removal.
+
+## Deployment Steps
+
+1. **Log in or sign up** to GitHub.
+2. **Fork** this repository.
+3. Navigate to your **forked repository** and **clone** it to your local machine.
+4. Once cloned, **open the HTML file** on your local machine.
+5. Select **"Create your token"**.
+6. Log in with GitHub, scroll down, **create your token**, and **copy it**.
+7. Return to the bootloader and **paste your token**.
+8. **Select your forked repository** and **boot**.
