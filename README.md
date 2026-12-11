@@ -1,3 +1,6 @@
+NOTE: THIS PROJECT IS FOR PERSONAL USE. I DON'T CONDONE THE USE OF IT OUTSIDE YOUR OWN LAB.
+I'M NOT RESPONSIBLE FOR ANY BAD UTILIZATION
+
 # Interstellar HTML Bootloader
 
 This project provides an HTML bootloader for the Interstellar project, complete with built-in ad removal.
